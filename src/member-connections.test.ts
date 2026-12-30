@@ -121,7 +121,8 @@ describe('member connections', () => {
           expires_in: 900,
         });
       }
-      seen.push(req);
+      // Looking for the place to sign in is a GET without a token.
+      if (req.method !== 'GET') seen.push(req);
       const token = req.headers.authorization?.replace('Bearer ', '');
       if (!token || !tokens.has(token)) return json(401, {});
       res.writeHead(200, {
@@ -182,6 +183,71 @@ describe('member connections', () => {
     expect(fs.statSync(file).mode & 0o777).toBe(0o600);
     // A restart keeps it.
     expect(connect().isConnected('our-app', ANN)).toBe(true);
+  });
+
+  describe('when the service names another place to sign in', () => {
+    // As Cloudflare Access does: the service's own domain has no sign-in details.
+    let details: Record<string, unknown>;
+    let at: string;
+    let asked: string[];
+    const elsewhere = 'https://sign-in.example';
+    const signInThere = () =>
+      new MemberConnections({
+        servers: [server],
+        file,
+        agentName: 'Helper',
+        proxyUrl,
+        now: () => now,
+        wait: async () => {},
+        fetch: async (input, init) => {
+          const url = String(input);
+          asked.push(url);
+          if (url === server.url) {
+            return new Response(null, {
+              status: 401,
+              headers: {
+                'www-authenticate': `Bearer realm="OAuth", error="invalid_token", resource_metadata="${at}"`,
+              },
+            });
+          }
+          if (url === at) return Response.json(details);
+          if (url.startsWith(elsewhere)) {
+            return fetch(url.replace(elsewhere, origin), init);
+          }
+          if (url === `${origin}/.well-known/oauth-authorization-server`) {
+            throw new Error('This service has no sign-in details of its own');
+          }
+          return fetch(url, init);
+        },
+      }).signIn('our-app', ANN);
+
+    beforeEach(() => {
+      asked = [];
+      at = `${origin}/.well-known/details/api/mcp`;
+      details = { resource: server.url, authorization_servers: [elsewhere] };
+    });
+
+    it('signs in there', async () => {
+      expect((await signInThere()).code).toBe('ABCD');
+      expect(asked.slice(0, 3)).toEqual([
+        server.url,
+        at,
+        `${elsewhere}/.well-known/oauth-authorization-server`,
+      ]);
+    });
+
+    it('doesn’t trust details about another address, or from another domain', async () => {
+      details.resource = `${origin}/other`;
+      await expect(signInThere()).rejects.toThrow('about another address');
+      at = 'https://evil.example/details';
+      await expect(signInThere()).rejects.toThrow('on another domain');
+      expect(asked).not.toContain(at);
+    });
+
+    it('needs that place to be https', async () => {
+      details.authorization_servers = ['http://sign-in.example'];
+      await expect(signInThere()).rejects.toThrow('not https');
+    });
   });
 
   it.each([

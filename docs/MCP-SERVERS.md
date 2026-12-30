@@ -80,10 +80,13 @@ In a Discord channel the link comes as a direct message. They open it, sign in
 and enter the code. `!disconnect our-app` ends it. If someone hasn't signed in
 and their request needs the server, the agent tells them about the command.
 
-**What the server needs.** OAuth metadata at
-`/.well-known/oauth-authorization-server` on its own domain, with the device
-authorization grant ([RFC 8628](https://www.rfc-editor.org/rfc/rfc8628)) and
-resource indicators ([RFC 8707](https://www.rfc-editor.org/rfc/rfc8707)). For
+**What the server needs.** A request without a token gets a 401 that names the
+sign-in details in `WWW-Authenticate`
+([RFC 9728](https://www.rfc-editor.org/rfc/rfc9728)). Without that, the
+assistant looks for `/.well-known/oauth-authorization-server` on the server's
+own domain. Signing in uses the device authorization grant
+([RFC 8628](https://www.rfc-editor.org/rfc/rfc8628)) and resource indicators
+([RFC 8707](https://www.rfc-editor.org/rfc/rfc8707)). For
 Cloudflare Access that's [Managed OAuth](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/managed-oauth/)
 with Allow device authorization turned on. The assistant registers itself as a
 client. If the server doesn't allow that, put a client ID in `oauthClientId`.

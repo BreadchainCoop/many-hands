@@ -452,16 +452,13 @@ export class MemberConnections {
 
   // --- The authorization server ---
 
+  /** Where to sign in. The service says so itself when it's asked without a token (RFC 9728). */
   private async discover(
     server: McpServerHttpConfig,
   ): Promise<AuthorizationServer> {
-    const url = new URL('/.well-known/oauth-authorization-server', server.url);
-    const res = await this.fetch(url, {
-      redirect: 'error',
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-    });
-    if (!res.ok) throw new Error(`Sign-in details answered ${res.status}`);
-    const found = (await res.json()) as Record<string, unknown>;
+    const found = await this.details(
+      wellKnown(await this.issuer(server), 'oauth-authorization-server'),
+    );
     return {
       deviceEndpoint: safeUrl(
         found.device_authorization_endpoint,
@@ -472,6 +469,42 @@ export class MemberConnections {
         ? safeUrl(found.registration_endpoint, 'registration address')
         : undefined,
     };
+  }
+
+  /** The authorization server. A service that doesn't name one is its own. */
+  private async issuer(server: McpServerHttpConfig): Promise<string> {
+    const own = new URL(server.url).origin;
+    const res = await this.fetch(server.url, {
+      headers: { accept: 'application/json, text/event-stream' },
+      redirect: 'manual',
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    await res.body?.cancel();
+    const address = /\bresource_metadata="([^"]+)"/i.exec(
+      res.headers.get('www-authenticate') ?? '',
+    )?.[1];
+    if (!address) return own;
+    if (new URL(address).origin !== own) {
+      throw new Error('The sign-in details are on another domain');
+    }
+    const found = await this.details(address);
+    // RFC 9728, 3.3: details about another address must not be used.
+    if (found.resource !== server.url) {
+      throw new Error('The sign-in details are about another address');
+    }
+    const [issuer] = Array.isArray(found.authorization_servers)
+      ? found.authorization_servers
+      : [];
+    return safeUrl(issuer, 'authorization server');
+  }
+
+  private async details(url: string): Promise<Record<string, unknown>> {
+    const res = await this.fetch(url, {
+      redirect: 'error',
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (!res.ok) throw new Error(`Sign-in details answered ${res.status}`);
+    return (await res.json()) as Record<string, unknown>;
   }
 
   /** Register as a public client (RFC 7591), once for each server. */
@@ -564,6 +597,12 @@ export class MemberConnections {
 const empty = (): Saved => ({ clients: {}, connections: {} });
 const keyOf = (name: string, person: Person) =>
   `${name} ${person.platform} ${person.id}`;
+
+/** RFC 8414, 3.1: the well-known part goes before the issuer's own path. */
+function wellKnown(issuer: string, name: string): string {
+  const { origin, pathname } = new URL(issuer);
+  return `${origin}/.well-known/${name}${pathname.replace(/\/$/, '')}`;
+}
 
 /** The request headers MCP uses. Everything else the container sends is dropped. */
 function passedOn(req: IncomingMessage): Record<string, string> {
