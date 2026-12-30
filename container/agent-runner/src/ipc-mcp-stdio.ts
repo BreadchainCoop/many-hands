@@ -956,7 +956,7 @@ Use available_groups.json to find the JID for a group. The folder name must be c
 
 // --- Transcript / meeting summary tools ---
 
-server.tool(
+const saveMeetingSummary = server.tool(
   'save_meeting_summary',
   `Save a processed meeting transcript summary. Use after you have analyzed a transcript and extracted action items, events, people, tasks, and documents. The summary_html should be a self-contained HTML slideshow that summarizes the meeting.
 
@@ -1048,7 +1048,7 @@ The extracted fields (action_items, extracted_events, etc.) are JSON strings. Th
 
 // --- Transcript task approval tools ---
 
-server.tool(
+const proposeMeetingTasks = server.tool(
   'propose_meeting_tasks',
   `Submit action items extracted from a meeting transcript for review and approval. Use this INSTEAD of creating TASK-NNN files directly when the items came from a transcript. Any allowlisted user can review and approve or reject the items; approved tasks become real KB tasks automatically.
 
@@ -1110,7 +1110,7 @@ Call AFTER save_meeting_summary -- pass the summary_id you got back. One call co
   },
 );
 
-server.tool(
+const approveProposedTasks = server.tool(
   'approve_proposed_tasks',
   `Approve one or more proposed tasks from a meeting transcript. Any allowlisted sender may invoke this (the host requires a sender_context and rejects unauthorized callers). Approving creates a real TASK-NNN entry in the KB and notifies the assignee. Self-approval is allowed (the user who submitted the transcript may approve its tasks).
 
@@ -1157,7 +1157,7 @@ Pass an array of items even when approving just one. Use overrides only when the
   },
 );
 
-server.tool(
+const rejectProposedTask = server.tool(
   'reject_proposed_task',
   `Reject a proposed task from a meeting transcript. Any allowlisted sender may invoke this. The proposed task is marked rejected; no KB entry is created. Use one call per rejected task; include a short reason if the user gave one.`,
   {
@@ -1188,6 +1188,19 @@ server.tool(
     };
   },
 );
+
+// Meeting work is opt-in: without the transcript-processor skill the agent
+// doesn't see these tools (see rules/transcripts/transcripts.md).
+if (!fs.existsSync('/home/node/.claude/skills/transcript-processor')) {
+  for (const tool of [
+    saveMeetingSummary,
+    proposeMeetingTasks,
+    approveProposedTasks,
+    rejectProposedTask,
+  ]) {
+    tool.disable();
+  }
+}
 
 // --- Human-in-the-loop approval primitive ---
 

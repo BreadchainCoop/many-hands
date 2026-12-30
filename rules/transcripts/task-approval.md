@@ -1,5 +1,7 @@
 # Transcript Task Approval Rules
 
+Only applies when the `transcript-processor` skill is on. See [Transcripts](transcripts.md).
+
 Action items extracted from meeting transcripts go through a review queue before they become real KB tasks. This file is the source of truth for that workflow.
 
 ## Why this exists

@@ -66,6 +66,8 @@ export class GroupQueue {
 
     if (state.active) {
       state.pendingMessages = true;
+      // Finished and only waiting for a follow-up: make room for this one.
+      if (state.idleWaiting) this.closeStdin(groupJid);
       logger.debug({ groupJid }, 'Container active, message queued');
       return;
     }
@@ -154,14 +156,20 @@ export class GroupQueue {
 
   /**
    * Mark the container as idle-waiting (finished work, waiting for IPC input).
-   * If tasks are pending, preempt the idle container immediately.
+   * If tasks or another person's messages are pending, preempt the idle
+   * container immediately.
    */
   notifyIdle(groupJid: string): void {
     const state = this.getGroup(groupJid);
     state.idleWaiting = true;
-    if (state.pendingTasks.length > 0) {
+    if (state.pendingTasks.length > 0 || state.pendingMessages) {
       this.closeStdin(groupJid);
     }
+  }
+
+  /** Whether the container has answered everything and waits for a follow-up. */
+  isIdle(groupJid: string): boolean {
+    return this.getGroup(groupJid).idleWaiting;
   }
 
   /**

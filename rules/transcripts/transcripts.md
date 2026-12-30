@@ -1,5 +1,15 @@
 # Transcript Processing Rules
 
+## Off unless the org turns it on
+
+These rules apply only when the `transcript-processor` skill is in `enabledSkills` (`profile.config.json`) or `ENABLED_SKILLS`. Without it, the agent has none of the meeting tools below.
+
+When it's off, the assistant doesn't summarize meetings into the KB, extract tasks from them or build agendas. If someone asks for that:
+- if a connected service keeps the org's meetings (see [Members' own accounts](../integrations/member-accounts.md)), use it to answer, or give its link
+- otherwise say that this isn't something the assistant does here
+
+Answering a question about text someone pasted is fine either way.
+
 ## Who Can Submit Transcripts
 - Any user in any registered group can submit a transcript
 - No special tags required -- transcripts are an open workflow

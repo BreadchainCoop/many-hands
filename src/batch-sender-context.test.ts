@@ -25,8 +25,9 @@ describe('platformForChatJid', () => {
   it('maps known prefixes and defaults unknown', () => {
     expect(platformForChatJid('tg:123')).toBe('telegram');
     expect(platformForChatJid('slack:C1')).toBe('slack');
-    expect(platformForChatJid('dc:9')).toBe('unknown');
-    expect(platformForChatJid('9999@g.us')).toBe('unknown');
+    expect(platformForChatJid('dc:9')).toBe('discord');
+    expect(platformForChatJid('9999@g.us')).toBe('whatsapp');
+    expect(platformForChatJid('signal:9')).toBe('unknown');
   });
 });
 

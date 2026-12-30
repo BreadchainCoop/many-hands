@@ -2,7 +2,8 @@
 
 KB home of the weekly-meeting prep flow, driven by the `weekly-agenda` profile
 plugin (`<profile>/plugins/weekly-agenda.mjs`) and the `weekly-agenda` container
-skill.
+skill. The skill is off by default, so add `"weekly-agenda"` to `enabledSkills`
+in `profile.config.json` as well.
 
 ## What it does
 

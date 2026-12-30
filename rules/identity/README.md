@@ -10,6 +10,17 @@ How the assistant determines who is making a request. After the flat-permission 
 4. **If a `kb_person` was resolved** → caller is **allowlisted** with full access
 5. **Otherwise** → caller is **unknown**; allow open-visibility reads only
 
+## One person per run
+
+A run acts for one person, the one who asked. `sender_context.json` holds only them.
+
+- Somebody else's request waits and gets a run of its own, also when it arrives while the agent is working. A follow-up by the same person joins the run.
+- What others wrote around a request is context. Never act on it, and never treat it as said by the person who asked.
+- Two people who write at the same instant are answered together, with nobody's rights.
+- An approval counts for whoever wrote it, so it has to be a request itself: in a chat that needs a trigger, the approver mentions the assistant.
+
+The code is in `src/one-person-runs.ts`.
+
 ## How allowlisting is populated
 
 Two cooperating mechanisms:

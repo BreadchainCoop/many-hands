@@ -31,6 +31,8 @@ Two entry shapes:
   url: string;               // e.g. https://mcp.zapier.com/api/mcp/<id>/sse
   bearerEnvVar?: string;     // env var NAME whose value → `Authorization: Bearer <value>`
   headerEnvVars?: Record<string, string>; // { "X-Header": "ENV_VAR_NAME" }
+  signIn?: 'member';         // each member's own account instead, see below
+  oauthClientId?: string;    // for signIn, if the server registers no clients
 }
 
 // Local / stdio (a command the container spawns and speaks MCP to over stdio)
@@ -58,6 +60,55 @@ Rules, enforced at startup:
   (public/no-auth) is always enabled.
 - Setting nothing (`mcpServers` unset, `MCP_SERVERS` unset) is a no-op: zero
   behavior change from before this feature existed.
+
+## A connection for each member
+
+With `"signIn": "member"` a server has no shared key. Each member signs in with
+their own account, and the agent works there as the one person it's answering:
+
+```json
+{
+  "name": "our-app",
+  "type": "http",
+  "url": "https://app.example.com/api/mcp",
+  "signIn": "member"
+}
+```
+
+**What a member does.** They send `!connect our-app`, best in a direct message.
+In a Discord channel the link comes as a direct message. They open it, sign in
+and enter the code. `!disconnect our-app` ends it. If someone hasn't signed in
+and their request needs the server, the agent tells them about the command.
+
+**What the server needs.** OAuth metadata at
+`/.well-known/oauth-authorization-server` on its own domain, with the device
+authorization grant ([RFC 8628](https://www.rfc-editor.org/rfc/rfc8628)) and
+resource indicators ([RFC 8707](https://www.rfc-editor.org/rfc/rfc8707)). For
+Cloudflare Access that's [Managed OAuth](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/managed-oauth/)
+with Allow device authorization turned on. The assistant registers itself as a
+client. If the server doesn't allow that, put a client ID in `oauthClientId`.
+
+**Who gets the server.** Only a run for a member who signed in. Scheduled tasks,
+chat flows, and runs for two people at once don't.
+
+**What the server is told.** Every request says who is asking. Text is
+URL-encoded, and `Discord` is the platform's name:
+
+| Header | |
+|---|---|
+| `X-Agent-Name` | The assistant's name |
+| `X-Agent-Discord-Id`, `X-Agent-Discord-Name` | The account that asked |
+| `X-Agent-Place` | `direct` if nobody else can read the conversation, otherwise `shared` |
+
+With `FLAT_ACCESS` on, which is the default, it's always `shared`, because every
+group's agent can then read the other groups' conversations.
+
+**Where the tokens are.** In `~/.config/nanoclaw/member-connections.json`
+(`MEMBER_CONNECTIONS_PATH`), readable only by the service's user. Never put it
+under the profile, because agents can read parts of that. A container gets an
+address on the credential proxy that works only while its run lasts. The proxy
+adds the token and the headers above, so the agent can't read the one or change
+the other. It needs the Claude backend, since the local one has no proxy.
 
 ## How config reaches the container (end to end)
 
@@ -184,6 +235,8 @@ case: the server is only wired in once every named var is set.
 - `src/mcp-servers.test.ts` — config validation (good/bad names, reserved
   names, duplicate names, http vs. stdio shape checks) and env-var-name
   collection.
+- `src/member-connections.test.ts`: signing in, renewing and signing out against
+  a made-up authorization server, and what the proxy lets through.
 - `container/agent-runner/src/mcp-servers.test.ts` — assembly of the SDK
   `mcpServers` map + allowlist tokens from a config + a fake `env`, including
   the "referenced env var missing → server omitted" gating for both transport
