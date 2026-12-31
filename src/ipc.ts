@@ -24,6 +24,7 @@ import {
 } from './config.js';
 import { findChatFlow } from './chat-flows/registry.js';
 import { PersonCandidate, resolveDmTarget } from './integrations/dm-resolve.js';
+import { loadNoContact } from './no-contact.js';
 import { readEnvFile } from './env.js';
 import { AvailableGroup } from './container-runner.js';
 import {
@@ -1688,6 +1689,21 @@ export async function processTaskIpc(
       }
 
       const person = resolution.person;
+      if (loadNoContact().discordIds.has(person.discordId)) {
+        logger.info(
+          { sourceGroup, resolved: person.slug },
+          'dm_user: not sent, person is marked no-contact or has left',
+        );
+        // Tell a person who asked for the DM. Flows (which send no
+        // groupFolder) and scheduled runs just skip it, so the refusal doesn't
+        // become a new recurring message.
+        if (hasSenderCtx && data.groupFolder) {
+          await notify(
+            `I didn't DM ${person.title || person.slug}: they've left or don't want messages from me. If it matters, please contact them yourself.`,
+          );
+        }
+        break;
+      }
       try {
         const dmChannelId = await deps.dmDiscordUser(person.discordId, text);
         if (dmChannelId === null) {

@@ -4,6 +4,7 @@ import {
   Events,
   GatewayIntentBits,
   Message,
+  MessageCreateOptions,
   Partials,
   TextChannel,
   ThreadChannel,
@@ -20,6 +21,7 @@ import {
 import { storeOutboundMessage } from '../db.js';
 import { readEnvFile } from '../env.js';
 import { logger } from '../logger.js';
+import { allowedUserPings, loadNoContact } from '../no-contact.js';
 import { DiscordSender, discordSenderConfig } from './discord-sender.js';
 import {
   getIngressHttpServer,
@@ -34,6 +36,16 @@ import {
   RegisteredGroup,
   SendMessageOpts,
 } from '../types.js';
+
+/** Mentions of no-contact people stay readable in the text but don't ping. */
+function withPings(text: string): string | MessageCreateOptions {
+  const users = allowedUserPings(text);
+  if (!users) return text;
+  return {
+    content: text,
+    allowedMentions: { parse: ['roles', 'everyone'], users, repliedUser: true },
+  };
+}
 
 export interface DiscordChannelOpts {
   onMessage: OnInboundMessage;
@@ -1046,6 +1058,10 @@ export class DiscordChannel implements Channel {
     // prefix rather than a fallback heuristic.
     if (jid.startsWith(DISCORD_DM_JID_PREFIX)) {
       const userId = jid.slice(DISCORD_DM_JID_PREFIX.length);
+      if (loadNoContact().discordIds.has(userId)) {
+        logger.info({ jid }, 'Discord DM not sent: person is no-contact');
+        return false;
+      }
       try {
         await this.dmUser(userId, text);
         return true;
@@ -1091,12 +1107,12 @@ export class DiscordChannel implements Channel {
         }
       };
       if (text.length <= MAX_LENGTH) {
-        const sent = await textChannel.send(text);
+        const sent = await textChannel.send(withPings(text));
         if (sent?.id) storeSent(sent.id, text);
       } else {
         for (let i = 0; i < text.length; i += MAX_LENGTH) {
           const chunk = text.slice(i, i + MAX_LENGTH);
-          const sent = await textChannel.send(chunk);
+          const sent = await textChannel.send(withPings(chunk));
           if (sent?.id) storeSent(sent.id, chunk);
         }
       }
