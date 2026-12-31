@@ -128,6 +128,8 @@ export function mergeFrontmatter(
   out.discord_display_name = discord.discord_display_name;
   out.discord_roles = discord.discord_roles;
   out.last_synced_at = discord.last_synced_at;
+  // They hold a member role (again), so they haven't left.
+  delete out.left_at;
   return out;
 }
 
@@ -168,6 +170,7 @@ interface SyncOutcome {
   added: number;
   updated: number;
   skipped: number;
+  departed: number;
   errors: number;
 }
 
@@ -194,6 +197,47 @@ function writePersonFile(
   fs.writeFileSync(tmp, serialized);
   fs.renameSync(tmp, file);
   return isNew ? 'added' : 'updated';
+}
+
+/**
+ * Set `left_at` on every previously synced person who no longer holds a member
+ * role, so nothing contacts them (see src/no-contact.ts). Hand-written people
+ * files without the `discord-synced` tag are left alone. Returns the count.
+ */
+export function markDepartedMembers(
+  dir: string,
+  currentDiscordIds: Set<string>,
+  today: string,
+): number {
+  let marked = 0;
+  for (const name of fs.readdirSync(dir)) {
+    if (!name.endsWith('.md')) continue;
+    const file = path.join(dir, name);
+    try {
+      const { data, content } = matter(fs.readFileSync(file, 'utf-8'));
+      if (!data.discord_id || data.left_at) continue;
+      if (!Array.isArray(data.tags) || !data.tags.includes('discord-synced')) {
+        continue;
+      }
+      if (currentDiscordIds.has(String(data.discord_id))) continue;
+      const tmp = `${file}.tmp`;
+      fs.writeFileSync(
+        tmp,
+        matter.stringify(content.replace(/^\n+/, ''), {
+          ...data,
+          left_at: today,
+        }),
+      );
+      fs.renameSync(tmp, file);
+      marked++;
+    } catch (err) {
+      logger.warn(
+        { file: name, err: err instanceof Error ? err.message : err },
+        'discord-members-sync: failed to mark departed member',
+      );
+    }
+  }
+  return marked;
 }
 
 function selectAllowedMembers(
@@ -244,10 +288,17 @@ export async function runDiscordMembersSync(): Promise<SyncOutcome> {
     client.login(token).catch(reject);
   });
 
-  const outcome: SyncOutcome = { added: 0, updated: 0, skipped: 0, errors: 0 };
+  const outcome: SyncOutcome = {
+    added: 0,
+    updated: 0,
+    skipped: 0,
+    departed: 0,
+    errors: 0,
+  };
   const allowedRoleSet = new Set(DISCORD_DM_ALLOWED_ROLE_IDS);
   type GuildEntry = NonNullable<ReturnType<typeof client.guilds.cache.get>>;
   let guildsToScan: GuildEntry[];
+  let sawEveryGuild = true;
   if (DISCORD_DM_ALLOWED_GUILD_IDS.length > 0) {
     const found: GuildEntry[] = [];
     const missing: string[] = [];
@@ -257,6 +308,7 @@ export async function runDiscordMembersSync(): Promise<SyncOutcome> {
       else missing.push(id);
     }
     if (missing.length > 0) {
+      sawEveryGuild = false;
       logger.warn(
         {
           missing,
@@ -296,6 +348,7 @@ export async function runDiscordMembersSync(): Promise<SyncOutcome> {
         'discord-members-sync: members.fetch() failed (GuildMembers intent enabled in Developer Portal?)',
       );
       outcome.errors++;
+      sawEveryGuild = false;
       continue;
     }
     const matches = selectAllowedMembers(members.values(), allowedRoleSet);
@@ -350,6 +403,16 @@ export async function runDiscordMembersSync(): Promise<SyncOutcome> {
     }
   }
 
+  // Only a complete, non-empty read can tell who left. A failed fetch or a
+  // missing server must never mark everyone as gone.
+  if (sawEveryGuild && seenDiscordIds.size > 0) {
+    outcome.departed = markDepartedMembers(
+      peopleDir(),
+      seenDiscordIds,
+      syncedAt.slice(0, 10),
+    );
+  }
+
   client.destroy();
   return outcome;
 }
@@ -394,6 +457,7 @@ export function startDiscordMembersSyncLoop(opts?: {
           added: outcome.added,
           updated: outcome.updated,
           skipped: outcome.skipped,
+          departed: outcome.departed,
           errors: outcome.errors,
         },
         'discord-members-sync: periodic tick complete',

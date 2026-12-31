@@ -1,3 +1,8 @@
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+
+import matter from 'gray-matter';
 import { describe, it, expect, vi } from 'vitest';
 
 // Pure helpers — no DB / no Discord / no fs access. The runDiscordMembersSync
@@ -37,6 +42,7 @@ vi.mock('discord.js', () => ({
 import {
   chooseSlug,
   defaultPersonBody,
+  markDepartedMembers,
   mergeFrontmatter,
   slugify,
 } from './discord-members-sync.js';
@@ -232,5 +238,43 @@ describe('defaultPersonBody', () => {
     expect(body).toContain('Discord ID: 123');
     expect(body).toContain('Discord Username: @jbuilder');
     expect(body).toContain('edits below are preserved');
+  });
+});
+
+describe('markDepartedMembers', () => {
+  it('marks only synced people without a member role, and a return clears it', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'departed-'));
+    const write = (slug: string, id: string, tags: string[]) =>
+      fs.writeFileSync(
+        path.join(dir, `${slug}.md`),
+        matter.stringify('Notes\n', { title: slug, discord_id: id, tags }),
+      );
+    write('here', '1', ['discord-synced']);
+    write('gone', '2', ['discord-synced']);
+    write('by-hand', '3', []);
+    const read = (slug: string) =>
+      matter(fs.readFileSync(path.join(dir, `${slug}.md`), 'utf-8'));
+
+    expect(markDepartedMembers(dir, new Set(['1']), '2026-01-02')).toBe(1);
+    expect(read('here').data.left_at).toBeUndefined();
+    expect(read('by-hand').data.left_at).toBeUndefined();
+    expect(read('gone').data.left_at).toBeTruthy();
+    expect(read('gone').content).toContain('Notes');
+    // Already marked: keeps the first date.
+    expect(markDepartedMembers(dir, new Set(['1']), '2026-02-02')).toBe(0);
+
+    const back = mergeFrontmatter(
+      read('gone').data,
+      {
+        discord_id: '2',
+        discord_username: 'gone',
+        discord_display_name: 'Gone',
+        discord_roles: ['Member'],
+        last_synced_at: '2026-03-01T00:00:00Z',
+      },
+      'Gone',
+    );
+    expect('left_at' in back).toBe(false);
+    fs.rmSync(dir, { recursive: true, force: true });
   });
 });

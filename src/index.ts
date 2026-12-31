@@ -151,6 +151,7 @@ import {
   loadPmTasksFromKb,
   sharedKbTasksDir,
 } from './kb-task-source.js';
+import { withoutNoContactOwners } from './no-contact.js';
 import './integrations/index.js';
 import { startRegisteredIntegrations } from './integrations/registry.js';
 import { runWhatsAppPairingBroker } from './integrations/whatsapp-pairing-broker.js';
@@ -624,7 +625,10 @@ async function processGroupMessagesInner(chatJid: string): Promise<boolean> {
   );
   let prompt: string;
   if (pmTriggered) {
-    const run = buildPmRun(loadPmTasksFromKb(), Date.now());
+    const run = buildPmRun(
+      withoutNoContactOwners(loadPmTasksFromKb()),
+      Date.now(),
+    );
     prompt = run.prompt;
     // Record at dispatch (same as the scheduled loop) so the cooldown applies.
     for (const c of run.fresh) recordPmDm(c.person, c.taskId, c.reason);
@@ -1623,7 +1627,7 @@ async function main(): Promise<void> {
     intervalMs: REMINDER_SWEEP_INTERVAL_MS,
     ladderSpecs: REMINDER_LADDER,
     escalationDefault: REMINDER_ESCALATION_CONTACT || undefined,
-    loadItems: () => loadDeadlineItemsFromKb(),
+    loadItems: () => withoutNoContactOwners(loadDeadlineItemsFromKb()),
     resolveTargetJid: () => {
       if (REMINDER_TARGET_JID) return REMINDER_TARGET_JID;
       // Default to the shared-KB group's chat — the channel the team watches.
@@ -1672,7 +1676,7 @@ async function main(): Promise<void> {
       const text = formatOutbound(rawText);
       if (text) await channel.sendMessage(jid, text, { standalone: true });
     },
-    loadTasks: () => loadPmTasksFromKb(),
+    loadTasks: () => withoutNoContactOwners(loadPmTasksFromKb()),
   });
 
   // Operational reports (#34): recurring leadership readout of what's late (by
@@ -1686,7 +1690,7 @@ async function main(): Promise<void> {
     audience: OPS_REPORT_AUDIENCE,
     period: OPS_REPORT_PERIOD,
     orgName: ORG_NAME,
-    loadTasks: () => loadPmTasksFromKb(),
+    loadTasks: () => withoutNoContactOwners(loadPmTasksFromKb()),
     loadCapacities: () => loadMemberCapacitiesFromKb(),
     resolveTargetJid: () => {
       const wanted = OPS_REPORT_TARGET_GROUP || SHARED_KB_GROUP;

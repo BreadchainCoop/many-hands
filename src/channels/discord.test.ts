@@ -1,3 +1,5 @@
+import fs from 'fs';
+
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 
 // --- Mocks ---
@@ -15,6 +17,8 @@ vi.mock('../config.js', () => ({
   DISCORD_DM_ALLOWED_ROLE_IDS: [] as string[],
   DISCORD_DM_ALLOWED_GUILD_IDS: [] as string[],
   DISCORD_DM_ROLE_REFRESH_INTERVAL: 0,
+  GROUPS_DIR: '/tmp/discord-channel-test',
+  SHARED_KB_GROUP: 'discord_main',
 }));
 
 // Mock logger
@@ -994,6 +998,35 @@ describe('DiscordChannel', () => {
       expect(mockChannel.send).toHaveBeenCalledTimes(2);
       expect(mockChannel.send).toHaveBeenNthCalledWith(1, 'x'.repeat(2000));
       expect(mockChannel.send).toHaveBeenNthCalledWith(2, 'x'.repeat(1000));
+    });
+
+    it('does not ping or DM people marked no-contact', async () => {
+      const dir = '/tmp/discord-channel-test/discord_main/context/people';
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(
+        `${dir}/gone.md`,
+        "---\ndiscord_id: '222'\nleft_at: 2026-01-02\n---\n",
+      );
+      const channel = new DiscordChannel('test-token', createTestOpts());
+      await channel.connect();
+      const send = vi.fn().mockResolvedValue(undefined);
+      currentClient().channels.fetch.mockResolvedValue({
+        send,
+        sendTyping: vi.fn(),
+      });
+
+      await channel.sendMessage('dc:1234567890123456', 'Due: <@111> <@222>');
+      expect(send).toHaveBeenCalledWith({
+        content: 'Due: <@111> <@222>',
+        allowedMentions: {
+          parse: ['roles', 'everyone'],
+          users: ['111'],
+          repliedUser: true,
+        },
+      });
+      expect(await channel.sendMessage('dc-dm:222', 'hi')).toBe(false);
+      expect(currentClient().users?.fetch).not.toHaveBeenCalledWith('222');
+      fs.rmSync('/tmp/discord-channel-test', { recursive: true, force: true });
     });
 
     it('sends a DM via users.fetch when jid has dc-dm: prefix', async () => {

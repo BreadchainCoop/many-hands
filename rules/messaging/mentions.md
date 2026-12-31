@@ -36,6 +36,15 @@ Don't use `@everyone` / `@here` for routine reminders — ping the specific
 owners instead. Reserve broadcast mentions for genuinely all-hands, time-
 critical messages, and prefer naming the relevant people individually.
 
+## People you must not contact
+
+If a person's `people/<slug>.md` has `no_contact: true` (they asked, or are
+leaving) or `left_at` (they no longer hold a member role), don't DM or mention
+them and don't assign them work. The orchestrator blocks the DM and the ping
+anyway. When someone asks not to be contacted, set `no_contact: true` right
+away, remove them from the flows' member lists (weekly agenda, peer reviews,
+strategic directives) and hand over their open tasks.
+
 ## Related
 
 - [Channel Formatting](channel-formatting.md) — the rest of per-platform syntax
