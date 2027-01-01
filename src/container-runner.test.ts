@@ -712,6 +712,23 @@ describe('container-runner generic remote-MCP bridge', () => {
     expect(parsed.mcpServers).toEqual(configured);
   });
 
+  it('never passes on a server that members sign in to, for example to a timer', async () => {
+    setMcpServers([
+      {
+        name: 'our-app',
+        type: 'http',
+        url: 'https://app.example.com/api/mcp',
+        signIn: 'member',
+      },
+    ]);
+
+    const writeSpy = vi.spyOn(fakeProc.stdin, 'write');
+    await drive(runContainerAgent(testGroup, testInput, () => {}, vi.fn()));
+
+    const parsed = JSON.parse(writeSpy.mock.calls[0][0] as string);
+    expect(parsed.mcpServers).toEqual([]);
+  });
+
   it('does not change docker args/env at all when no mcpServers are configured (no behavior change)', async () => {
     await drive(runContainerAgent(testGroup, testInput, () => {}, vi.fn()));
     const [, args, opts] = lastSpawnCall();

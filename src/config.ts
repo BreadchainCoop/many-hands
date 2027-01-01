@@ -482,6 +482,11 @@ export const SENDER_ALLOWLIST_PATH = path.join(
   'nanoclaw',
   'sender-allowlist.json',
 );
+// Members' own sign-ins (src/member-connections.ts). Same rule as above: never
+// under the profile, whose store/ the agent can read.
+export const MEMBER_CONNECTIONS_PATH =
+  process.env.MEMBER_CONNECTIONS_PATH ||
+  path.join(HOME_DIR, '.config', 'nanoclaw', 'member-connections.json');
 // Runtime state lives under the active profile so multiple orgs can coexist
 // in one checkout (one active at a time, selected via LABOR_PROFILE).
 export const STORE_DIR = path.resolve(PROFILE_DIR, 'store');

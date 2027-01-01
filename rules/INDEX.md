@@ -12,13 +12,14 @@ When the assistant starts a conversation, it reads the relevant rules based on c
 - **Answering from a specific doc/page/item**: [Citations](messaging/citations.md) — append a Sources block
 - **Task scheduling**: [Scheduling](scheduling/README.md)
 - **Identity questions**: [Identity & RBAC](identity/README.md)
-- **Transcript processing**: [Transcripts](transcripts/transcripts.md)
+- **Transcript processing** (off unless the org turns it on): [Transcripts](transcripts/transcripts.md)
 - **Proposing a consequential action (gated write, external message, payout, …)**: [Approvals](approvals/README.md)
 - **Needs deploy/operator access or a human decision**: [Escalation](escalation.md)
 - **Shipping / "is it live?" / deploy questions**: [Deployment](deployment.md)
 - **Multi-step work / cloning repos / where files persist**: [Runtime Environment](runtime-environment.md)
 - **GitHub operations**: [GitHub Integration](integrations/github.md)
 - **Linear operations**: [Linear Integration](integrations/linear.md)
+- **Working in a service as the person who asks**: [Members' own accounts](integrations/member-accounts.md)
 - **Reading Discord channel history**: [Discord Integration](integrations/discord.md)
 
 ## Directory

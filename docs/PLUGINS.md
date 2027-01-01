@@ -99,6 +99,8 @@ injects per-tenant policy without editing profile files):
 // profiles/<org>/profile.config.json
 {
   "enabledPlugins": ["weekly-agenda", "admin-email"],
+  // The agent's half of weekly-agenda is a skill that is off by default.
+  "enabledSkills": ["weekly-agenda"],
   "pluginConfig": {
     "weekly-agenda": { "facilitatorPool": ["alice", "bob"], "meetingDay": 3 },
     "admin-email": { "githubRepo": "acme/admin", "notifyChannelJid": "slack:C123" }

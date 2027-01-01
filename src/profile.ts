@@ -46,6 +46,17 @@ export interface McpServerHttpConfig {
    * that header. Values are resolved from the env at request time, never here.
    */
   headerEnvVars?: Record<string, string>;
+  /**
+   * `'member'`: there's no shared key. Each member signs in with their own
+   * account, and only runs for that member reach the server. Not together with
+   * `bearerEnvVar` or `headerEnvVars`. See src/member-connections.ts.
+   */
+  signIn?: 'member';
+  /**
+   * OAuth client ID for `signIn`, if the server doesn't let clients register
+   * themselves. It isn't a secret.
+   */
+  oauthClientId?: string;
 }
 
 /**

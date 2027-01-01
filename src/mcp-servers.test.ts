@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 
 import {
+  isMemberServer,
   mcpServerEnvVarNames,
   RESERVED_MCP_SERVER_NAMES,
   validateMcpServerConfigs,
@@ -290,5 +291,27 @@ describe('mcpServerEnvVarNames', () => {
         { name: 'local', type: 'stdio', command: 'x' },
       ]),
     ).toEqual([]);
+  });
+});
+
+describe('signIn', () => {
+  const app = {
+    name: 'our-app',
+    type: 'http',
+    url: 'https://app.example.com/api/mcp',
+    signIn: 'member',
+  };
+  it('is kept, with its client ID', () => {
+    const full = { ...app, oauthClientId: 'abc' };
+    expect(validateMcpServerConfigs([full])).toEqual([full]);
+    expect(isMemberServer(validateMcpServerConfigs([app])[0])).toBe(true);
+  });
+  it.each([
+    [{ ...app, signIn: 'everyone' }, /signIn/],
+    [{ ...app, bearerEnvVar: 'KEY' }, /shared key/],
+    [{ ...app, url: 'http://app.example.com/api/mcp' }, /https/],
+    [{ ...app, signIn: undefined, oauthClientId: 'abc' }, /oauthClientId/],
+  ])('refuses %j', (entry, message) => {
+    expect(() => validateMcpServerConfigs([entry])).toThrow(message);
   });
 });

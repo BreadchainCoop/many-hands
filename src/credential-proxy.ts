@@ -24,7 +24,7 @@
  * requests against a quota BEFORE they're forwarded upstream. With no hooks
  * passed, behavior is byte-identical to the base proxy.
  */
-import { createServer, Server } from 'http';
+import { createServer, IncomingMessage, Server, ServerResponse } from 'http';
 import { request as httpsRequest } from 'https';
 import { request as httpRequest, RequestOptions } from 'http';
 
@@ -67,6 +67,11 @@ export interface ProxyHooks {
    * forwarding it upstream.
    */
   checkQuota?: (info: { runTag: string | null; url: string }) => QuotaResult;
+  /**
+   * Called first with every request. Returning true means it has been answered
+   * and must not go to Anthropic (src/member-connections.ts).
+   */
+  intercept?: (req: IncomingMessage, res: ServerResponse) => boolean;
 }
 
 // Placeholder x-api-key format, produced by container-runner.ts:
@@ -261,6 +266,7 @@ export function startCredentialProxy(
 
   return new Promise((resolve, reject) => {
     const server = createServer((req, res) => {
+      if (hooks.intercept?.(req, res)) return;
       const chunks: Buffer[] = [];
       req.on('data', (c) => chunks.push(c));
       req.on('end', () => {

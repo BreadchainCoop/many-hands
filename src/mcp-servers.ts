@@ -36,6 +36,11 @@ export const RESERVED_MCP_SERVER_NAMES = new Set([
   'linear',
 ]);
 
+/** Servers that only work through a member's own sign-in. */
+export function isMemberServer(s: McpServerConfig): s is McpServerHttpConfig {
+  return s.type === 'http' && s.signIn === 'member';
+}
+
 function isStringArray(v: unknown): v is string[] {
   return Array.isArray(v) && v.every((x) => typeof x === 'string');
 }
@@ -110,6 +115,30 @@ export function validateMcpServerConfigs(configs: unknown): McpServerConfig[] {
           }
         }
       }
+      if (entry.signIn !== undefined) {
+        if (entry.signIn !== 'member') {
+          throw new Error(`${where}.signIn must be "member" if present.`);
+        }
+        if (entry.bearerEnvVar || entry.headerEnvVars) {
+          throw new Error(
+            `${where} has "signIn": "member", so it can't also have a shared ` +
+              `key ("bearerEnvVar" or "headerEnvVars").`,
+          );
+        }
+        if (
+          !/^https:\/\/|^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(entry.url)
+        ) {
+          throw new Error(`${where}.url must be https to sign members in.`);
+        }
+      }
+      if (
+        entry.oauthClientId !== undefined &&
+        (typeof entry.oauthClientId !== 'string' || !entry.signIn)
+      ) {
+        throw new Error(
+          `${where}.oauthClientId must be a string, and needs "signIn": "member".`,
+        );
+      }
       out.push({
         name,
         type: 'http',
@@ -119,6 +148,10 @@ export function validateMcpServerConfigs(configs: unknown): McpServerConfig[] {
           : {}),
         ...(entry.headerEnvVars
           ? { headerEnvVars: entry.headerEnvVars as Record<string, string> }
+          : {}),
+        ...(entry.signIn ? { signIn: 'member' as const } : {}),
+        ...(entry.oauthClientId
+          ? { oauthClientId: entry.oauthClientId as string }
           : {}),
       } satisfies McpServerHttpConfig);
     } else if (type === 'stdio') {

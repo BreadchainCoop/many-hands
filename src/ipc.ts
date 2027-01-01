@@ -502,7 +502,12 @@ export interface IpcDeps {
    * cross-channel send path can surface silent non-delivery. Throws when no
    * connected channel owns the JID.
    */
-  sendMessage: (jid: string, text: string) => Promise<boolean>;
+  /** `sourceGroup`: the group whose agent wrote this, when it was an agent. */
+  sendMessage: (
+    jid: string,
+    text: string,
+    sourceGroup?: string,
+  ) => Promise<boolean>;
   /**
    * True when a connected channel can route this JID (mirrors the send
    * path's `findChannel`). Lets the watcher reject undeliverable targets
@@ -734,6 +739,7 @@ export function startIpcWatcher(deps: IpcDeps): void {
                       const delivered = await deps.sendMessage(
                         data.chatJid,
                         data.text,
+                        sourceGroup,
                       );
                       if (delivered === false) {
                         // The channel accepted the call but dropped/failed the

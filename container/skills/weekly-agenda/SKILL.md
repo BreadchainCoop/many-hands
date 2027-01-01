@@ -1,6 +1,7 @@
 ---
 name: weekly-agenda
 description: Build and maintain the Weekly Core Meeting agenda Google Doc — archive last week, write a fresh dated skeleton pre-filled with the facilitator and recent GitHub/calendar context, and file each owner's update when they reply in DM. Use when handed a "weekly-agenda build" task or when a project owner sends their weekly update.
+default: false
 ---
 
 # Weekly Core Meeting agenda

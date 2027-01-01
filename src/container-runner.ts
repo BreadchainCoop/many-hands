@@ -61,7 +61,7 @@ import {
 } from './container-runtime-k8s.js';
 import { detectAuthMode } from './credential-proxy.js';
 import { readEnvFile } from './env.js';
-import type { McpServerConfig } from './mcp-servers.js';
+import { isMemberServer, type McpServerConfig } from './mcp-servers.js';
 import { validateAdditionalMounts } from './mount-security.js';
 import { RegisteredGroup } from './types.js';
 
@@ -970,6 +970,13 @@ function composeAuthPlaceholder(containerName: string): string {
     : `placeholder-${containerName}`;
 }
 
+/** The credential proxy's address as containers see it. */
+export function credentialProxyUrl(): string {
+  const host =
+    CONTAINER_RUNTIME === 'kubernetes' ? K8S_POD_IP : CONTAINER_HOST_GATEWAY;
+  return `http://${host}:${CREDENTIAL_PROXY_PORT}`;
+}
+
 function buildContainerArgs(
   mounts: VolumeMount[],
   containerName: string,
@@ -984,10 +991,7 @@ function buildContainerArgs(
   // Route API traffic through the credential proxy (containers never see real secrets).
   // Skipped in local-LLM mode — no Anthropic traffic, no proxy required.
   if (NANOCLAW_BACKEND !== 'local') {
-    args.push(
-      '-e',
-      `ANTHROPIC_BASE_URL=http://${CONTAINER_HOST_GATEWAY}:${CREDENTIAL_PROXY_PORT}`,
-    );
+    args.push('-e', `ANTHROPIC_BASE_URL=${credentialProxyUrl()}`);
 
     // Mirror the host's auth method with a placeholder value.
     // API key mode: SDK sends x-api-key, proxy replaces with real key. The
@@ -1153,7 +1157,7 @@ function buildK8sEnvVars(
 
   env.push({
     name: 'ANTHROPIC_BASE_URL',
-    value: `http://${K8S_POD_IP}:${CREDENTIAL_PROXY_PORT}`,
+    value: credentialProxyUrl(),
   });
 
   const authMode = detectAuthMode();
@@ -1334,7 +1338,14 @@ export async function runContainerAgent(
   // secret VALUES travel separately through the container env (see
   // buildContainerArgs / buildK8sEnvVars / extraEnv below). Injected here from
   // config so no call site can forget it; an explicit input.mcpServers wins.
-  input = { ...input, mcpServers: input.mcpServers ?? MCP_SERVERS };
+  // A server that members sign in to themselves only gets here as an address
+  // made for one run (src/member-connections.ts), never as it's configured.
+  input = {
+    ...input,
+    mcpServers: (input.mcpServers ?? MCP_SERVERS).filter(
+      (s) => !isMemberServer(s),
+    ),
+  };
 
   // Resolve the GitHub token for this spawn ONCE, before building env/argv.
   // In GITHUB_APP_MODE this may mint (or reuse a cached) short-lived App

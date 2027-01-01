@@ -1,6 +1,7 @@
 ---
 name: transcript-processor
 description: Process meeting transcripts into action items, KB updates, and HTML slideshow summaries
+default: false
 ---
 
 # Transcript Processor Skill
